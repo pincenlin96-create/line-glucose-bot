@@ -1,7 +1,7 @@
 // 「今天的紀錄」（照紙本紀錄表的樣子）與「這週整理」
 
 import { addDays, shortDate, offsetHours } from './time.js';
-import { MED_PLAN } from './plan.js';
+import { MED_PLAN, medList } from './plan.js';
 import {
   MEALS, MEAL_SHORT, MEAL_LABEL, PORTION_SHORT, EXERCISE_LABEL, WEEKDAY, DISCLAIMER,
 } from './texts.js';
@@ -50,7 +50,7 @@ export async function todayView(ctx, date = ctx.now.date) {
     lines.push(`【${MEAL_SHORT[m]}】${meal.length ? localHM(env, meal[0].created_at) : ''}`);
     lines.push(` 吃：${meal.length ? meal.map((r) => `${r.description}（${PORTION_SHORT[r.portion]}）`).join('、') : '—'}`);
     const taken = meds.filter((r) => r.count > 0);
-    lines.push(` 藥：${taken.length ? taken.map((r) => `${r.name}${r.count}`).join('、') : meds.length ? '沒吃' : '—'}`);
+    lines.push(` 藥：${taken.length ? medList(taken) : meds.length ? '沒吃' : '—'}`);
     lines.push(` 飯後血糖：${g ? g.value : '—'}`);
     lines.push(` 運動：${ex.length ? ex.map(exerciseText).join('、') : '—'}`);
   }

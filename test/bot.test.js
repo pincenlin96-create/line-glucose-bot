@@ -86,12 +86,17 @@ test('一整天的流程', async () => {
   assert.match(r.text, /份量/);
   r = await tap('a=por&p=normal', `${day}T09:01:00`);
   assert.match(r.text, /已記錄早餐：稀飯一碗、荷包蛋（正常）/);
-  assert.match(r.text, /瑪爾胰/);
-  r = await tap('a=medskip&m=breakfast', `${day}T09:02:00`);
-  r = await tap(dataOf(r, '沒吃 胃藥'), `${day}T09:02:00`);
-  assert.ok(!labels(r).includes('沒吃 胃藥'));
-  r = await tap('a=skipdone', `${day}T09:02:00`);
-  assert.match(r.text, /已記錄早餐的藥：瑪爾胰1、抑醣錠1、糖順平1、愛妥蜜1、立普妥1$/);
+  assert.match(r.text, /早餐的藥吃了嗎/);
+  assert.ok(!labels(r).includes('跟上次一樣')); // 第一次沒有上次
+  r = await tap('a=medseq&m=breakfast', `${day}T09:02:00`);
+  assert.match(r.text, /（1\/6）瑪爾胰吃了幾顆/);
+  r = await tap('a=mc&n=1', `${day}T09:02:00`);
+  r = await tap('a=mc&n=0.5', `${day}T09:02:00`); // 抑醣錠 半顆
+  r = await say('2', `${day}T09:02:00`);          // 糖順平 打字 2
+  r = await tap('a=mc&n=1', `${day}T09:02:00`);
+  r = await tap('a=mc&n=1', `${day}T09:02:00`);
+  r = await tap('a=mc&n=0', `${day}T09:02:00`);   // 胃藥 沒吃
+  assert.match(r.text, /已記錄早餐的藥：瑪爾胰1、抑醣錠½、糖順平2、愛妥蜜1、立普妥1$/);
 
   r = await say('165', `${day}T10:00:00`);
   assert.match(r.text, /早餐飯後血糖 165/);
@@ -106,7 +111,8 @@ test('一整天的流程', async () => {
   assert.match(r.text, /要記成什麼/);
   r = await tap('a=meal&m=lunch', `${day}T13:00:00`);
   r = await tap('a=por&p=large', `${day}T13:00:00`);
-  r = await tap('a=medall&m=lunch', `${day}T13:00:00`);
+  r = await tap('a=medseq&m=lunch', `${day}T13:00:00`);
+  r = await tap('a=mc&n=1', `${day}T13:00:00`);
   r = await say('午餐後 210', `${day}T14:00:00`);
   r = await tap('a=ex&m=lunch&k=none', `${day}T14:00:00`);
 
@@ -139,6 +145,17 @@ test('一整天的流程', async () => {
   assert.equal((await runReminders(env, db, tw(`${day}T20:45:00`))).length, 0);
   // 午餐都記了，不提醒
   assert.equal((await runReminders(env, db, tw(`${day}T14:00:00`))).length, 0);
+});
+
+test('跟上次一樣', async () => {
+  let r = await tap('a=medseq&m=dinner', '2026-11-29T19:30:00');
+  r = await tap('a=mc&n=2', '2026-11-29T19:30:00');
+  r = await tap('a=mc&n=1.5', '2026-11-29T19:30:00');
+  r = await tap('a=menu&w=med', '2026-11-30T19:30:00');
+  r = await tap('a=medm&m=dinner', '2026-11-30T19:30:00');
+  assert.match(r.text, /上次：抑醣錠2、愛妥蜜1½/);
+  r = await tap('a=medlast&m=dinner', '2026-11-30T19:30:00');
+  assert.match(r.text, /已記錄晚餐的藥：抑醣錠2、愛妥蜜1½/);
 });
 
 test('undo 與 改時段', async () => {

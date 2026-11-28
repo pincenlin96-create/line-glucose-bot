@@ -2,7 +2,7 @@
 
 import { btn, text, reply, getProfile } from './line.js';
 import { localNow, mealTimes, postMealMinutes } from './time.js';
-import { MED_PLAN } from './plan.js';
+import { MED_PLAN, fmtCount, medList } from './plan.js';
 import { T, BTN, MEALS, SLOTS, MEAL_LABEL, SLOT_LABEL, EXERCISE_LABEL } from './texts.js';
 import { todayView, weekSummary } from './summary.js';
 
@@ -77,17 +77,47 @@ const mealButtons = (action, extra = '') =>
 const undoBtn = (table, ids) => btn(BTN.undo, `a=undo&t=${table}&ids=${[].concat(ids).join(',')}`);
 const cancelBtn = () => btn(BTN.cancel, 'a=cancel');
 
-function planText(meal) {
-  return MED_PLAN[meal].map((d) => `・${d.name} ${d.count} 顆`).join('\n');
+const COUNT_CHOICES = [0, 0.5, 1, 1.5, 2, 3];
+
+/** 問這一餐的藥：有上次紀錄就可以一鍵「跟上次一樣」 */
+async function medsAsk(ctx, meal, prefix = '', extraButtons = []) {
+  const last = await ctx.db.lastMeds(ctx.userId, meal, ctx.now.date);
+  const buttons = [];
+  if (last.length) buttons.push(btn(BTN.sameAsLast, `a=medlast&m=${meal}`));
+  buttons.push(
+    btn(BTN.oneByOne, `a=medseq&m=${meal}`),
+    btn(BTN.noneTaken, `a=mednone&m=${meal}`),
+    btn(BTN.otherMed, `a=medother&m=${meal}`),
+    btn(BTN.later, 'a=cancel', BTN.later),
+    ...extraButtons,
+  );
+  return text(prefix + T.medsAsk(meal, last.length ? medList(last) : ''), buttons);
 }
 
-const medButtons = (meal) => [
-  btn(BTN.allTaken, `a=medall&m=${meal}`),
-  btn(BTN.someSkipped, `a=medskip&m=${meal}`),
-  btn(BTN.noneTaken, `a=mednone&m=${meal}`),
-  btn(BTN.otherMed, `a=medother&m=${meal}`),
-  btn(BTN.later, 'a=cancel', BTN.later),
-];
+function medCountMessage(state) {
+  const plan = MED_PLAN[state.meal];
+  const name = plan[state.i].name;
+  return text(T.medsCount(name, state.i + 1, plan.length), [
+    ...COUNT_CHOICES.map((n) => btn(n === 0 ? '沒吃' : `${fmtCount(n)} 顆`, `a=mc&n=${n}`)),
+    cancelBtn(),
+  ]);
+}
+
+/** 一顆一顆記：記下這一種藥的顆數，問下一種，全部問完就存檔 */
+async function medCountStep(ctx, state, n) {
+  const plan = MED_PLAN[state.meal];
+  state.picks.push({ name: plan[state.i].name, count: n });
+  state.i += 1;
+  if (state.i < plan.length) {
+    await ctx.db.setPending(ctx.userId, state);
+    return [medCountMessage(state)];
+  }
+  await ctx.db.clearPending(ctx.userId);
+  const items = state.picks.filter((x) => x.count > 0);
+  if (!items.length) return noMeds(ctx, state.meal);
+  const ids = await ctx.db.addMeds(ctx.userId, ctx.now.date, state.meal, items);
+  return [text(T.medsSaved(state.meal, medList(items)), [undoBtn('meds', ids), ...MAIN_BUTTONS()])];
+}
 
 const exerciseButtons = (meal) => [
   btn(EXERCISE_LABEL.stretch12, `a=ex&m=${meal}&k=stretch12`),
@@ -202,6 +232,11 @@ async function handlePendingText(ctx, p, t) {
       const ids = await db.addMeds(userId, now.date, p.meal, [{ name, count }]);
       return [text(T.medOtherSaved(name, count), [undoBtn('meds', ids), ...MAIN_BUTTONS()])];
     }
+    case 'med_seq': {
+      const n = parseNumber(t.replace(/半/, '0.5').replace(/顆|颗|粒/, ''));
+      if (n == null || n > 20) return [medCountMessage(p)];
+      return medCountStep(ctx, p, n);
+    }
     case 'walk_min': {
       const n = parseNumber(t);
       if (n == null) return [text(T.askWalkMinutes, [...walkButtons(p.meal), cancelBtn()])];
@@ -271,40 +306,30 @@ export async function handlePostback(ctx, p) {
 
     case 'medm':
       if (!meal) break;
-      return [text(T.medsPlan(meal, planText(meal)), medButtons(meal))];
+      await db.clearPending(userId);
+      return [await medsAsk(ctx, meal)];
 
-    case 'medall': {
+    case 'medlast': {
       if (!meal) break;
       await db.clearPending(userId);
-      const items = MED_PLAN[meal].map((d) => ({ name: d.name, count: d.count }));
+      const items = (await db.lastMeds(userId, meal, now.date)).map((r) => ({ name: r.name, count: r.count }));
+      if (!items.length) return [await medsAsk(ctx, meal)];
       const ids = await db.addMeds(userId, now.date, meal, items);
-      return [text(T.medsSaved(meal, items.map((i) => `${i.name}${i.count}`).join('、')), [undoBtn('meds', ids), ...MAIN_BUTTONS()])];
+      return [text(T.medsSaved(meal, medList(items)), [undoBtn('meds', ids), ...MAIN_BUTTONS()])];
     }
 
-    case 'medskip': {
+    case 'medseq': {
       if (!meal) break;
-      const state = { kind: 'med_skip', meal, skipped: [] };
+      const state = { kind: 'med_seq', meal, i: 0, picks: [] };
       await db.setPending(userId, state);
-      return [medSkipMessage(state)];
+      return [medCountMessage(state)];
     }
 
-    case 'skip': {
-      if (pending?.kind !== 'med_skip') return [text(T.expired, MAIN_BUTTONS())];
-      const i = Number(p.get('i'));
-      if (!pending.skipped.includes(i)) pending.skipped.push(i);
-      await db.setPending(userId, pending);
-      return [medSkipMessage(pending)];
-    }
-
-    case 'skipdone': {
-      if (pending?.kind !== 'med_skip') return [text(T.expired, MAIN_BUTTONS())];
-      await db.clearPending(userId);
-      const items = MED_PLAN[pending.meal]
-        .filter((_, i) => !pending.skipped.includes(i))
-        .map((d) => ({ name: d.name, count: d.count }));
-      if (!items.length) return noMeds(ctx, pending.meal);
-      const ids = await db.addMeds(userId, now.date, pending.meal, items);
-      return [text(T.medsSaved(pending.meal, items.map((i) => `${i.name}${i.count}`).join('、')), [undoBtn('meds', ids), ...MAIN_BUTTONS()])];
+    case 'mc': {
+      if (pending?.kind !== 'med_seq') return [text(T.expired, MAIN_BUTTONS())];
+      const n = Number(p.get('n'));
+      if (!Number.isFinite(n) || n < 0) break;
+      return medCountStep(ctx, pending, n);
     }
 
     case 'mednone':
@@ -463,17 +488,7 @@ async function savePortion(ctx, pending, portion) {
   const today = await db.range(userId, now.date, now.date);
   const medsDone = today.meds.some((r) => r.meal === pending.meal);
   if (medsDone || !MED_PLAN[pending.meal]?.length) return [text(msg, [undoBtn('meals', id), ...MAIN_BUTTONS()])];
-  return [text(msg + '\n\n' + T.mealThenMeds(pending.meal, planText(pending.meal)), [...medButtons(pending.meal), undoBtn('meals', id)])];
-}
-
-function medSkipMessage(state) {
-  const plan = MED_PLAN[state.meal];
-  const remaining = plan.filter((_, i) => !state.skipped.includes(i)).map((d) => `${d.name}${d.count}`).join('、');
-  const buttons = plan
-    .map((d, i) => (state.skipped.includes(i) ? null : btn(`沒吃 ${d.name}`, `a=skip&i=${i}`)))
-    .filter(Boolean);
-  buttons.push(btn(BTN.done, 'a=skipdone'), cancelBtn());
-  return text(T.medsPickSkip(remaining), buttons);
+  return [await medsAsk(ctx, pending.meal, msg + '\n\n', [undoBtn('meals', id)])];
 }
 
 async function noMeds(ctx, meal) {
@@ -497,4 +512,4 @@ async function saveNote(ctx, kind, value, msg) {
   return [text(msg, [undoBtn('notes', id), ...MAIN_BUTTONS()])];
 }
 
-export { MAIN_BUTTONS, exerciseButtons, medButtons };
+export { MAIN_BUTTONS, exerciseButtons };

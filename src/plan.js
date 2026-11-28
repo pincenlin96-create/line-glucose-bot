@@ -1,19 +1,28 @@
-// 爸爸平常的用藥（照紙本紀錄表）。
-// 要改藥名或顆數，只要改這個檔案：count 是每次吃幾顆。
-// when：before = 餐前，with = 隨餐，after = 餐後
+// 爸爸平常吃的藥（照紙本紀錄表）。顆數每次不一定，記錄時再選。
+// 要改藥名，只要改這個檔案。when：before = 餐前，with = 隨餐，after = 餐後
 
 export const MED_PLAN = {
   breakfast: [
-    { name: '瑪爾胰', count: 1, when: 'before' },
-    { name: '抑醣錠', count: 1, when: 'with' },
-    { name: '糖順平', count: 1, when: 'after' },
-    { name: '愛妥蜜', count: 1, when: 'after' },
-    { name: '立普妥', count: 1, when: 'after' },
-    { name: '胃藥', count: 1, when: 'after' },
+    { name: '瑪爾胰', when: 'before' },
+    { name: '抑醣錠', when: 'with' },
+    { name: '糖順平', when: 'after' },
+    { name: '愛妥蜜', when: 'after' },
+    { name: '立普妥', when: 'after' },
+    { name: '胃藥', when: 'after' },
   ],
-  lunch: [{ name: '抑醣錠', count: 1, when: 'with' }],
+  lunch: [{ name: '抑醣錠', when: 'with' }],
   dinner: [
-    { name: '抑醣錠', count: 1, when: 'with' },
-    { name: '愛妥蜜', count: 1, when: 'after' },
+    { name: '抑醣錠', when: 'with' },
+    { name: '愛妥蜜', when: 'after' },
   ],
 };
+
+/** 0.5 -> ½，1.5 -> 1½ */
+export function fmtCount(n) {
+  const whole = Math.floor(n);
+  const half = Math.abs(n - whole - 0.5) < 1e-9;
+  if (half) return (whole ? String(whole) : '') + '½';
+  return String(Number(n.toFixed(2)));
+}
+
+export const medList = (items) => items.map((i) => `${i.name}${fmtCount(i.count)}`).join('、');

@@ -20,8 +20,8 @@ export const T = {
     `${name ? name + '，' : ''}您好！我是血糖小幫手 😊\n\n` +
     '請用下面的大按鈕記錄：\n' +
     '🩸 量血糖：量完按這裡，打數字\n' +
-    '🍚 吃飯：吃了什麼、吃多少、藥有沒有吃\n' +
-    '💊 吃藥：只記吃藥\n' +
+    '🍚 吃飯：吃了什麼、吃多少，再記吃藥\n' +
+    '💊 吃藥：每種藥吃了幾顆\n' +
     '🚶 運動：走路、12分鐘降血糖\n' +
     '📝 其他：喝水、體重、心情、點心\n' +
     '📋 看紀錄：今天的紀錄表、這週的整理\n\n' +
@@ -43,13 +43,13 @@ export const T = {
   askFood: (meal) => `${MEAL_LABEL[meal]}吃了什麼？\n直接打字就可以，也可以按手機鍵盤上的 🎤 用說的。`,
   askPortion: (meal, desc) => `${MEAL_LABEL[meal]}：${desc}\n份量跟平常比起來呢？`,
   mealSaved: (meal, desc, portion) => `✅ 已記錄${MEAL_LABEL[meal]}：${desc}（${PORTION_SHORT[portion]}）`,
-  mealThenMeds: (meal, planText) => `這餐的藥有照平常吃嗎？\n${planText}`,
   textWhat: (t) => `「${t}」\n要記成什麼呢？`,
 
   // 吃藥
   askMedMeal: '是哪一餐的藥？',
-  medsPlan: (meal, planText) => `${MEAL_LABEL[meal]}的藥：\n${planText}\n\n都照平常吃了嗎？`,
-  medsPickSkip: (remaining) => `按一下「沒吃」的藥，按完按「好了」。\n目前會記：${remaining || '（沒有）'}`,
+  medsAsk: (meal, last) =>
+    `${MEAL_LABEL[meal]}的藥吃了嗎？` + (last ? `\n上次：${last}` : '\n按「一顆一顆記」，每種藥點吃了幾顆。'),
+  medsCount: (name, i, total) => `（${i}/${total}）${name}吃了幾顆？\n也可以直接打數字。`,
   medsSaved: (meal, list) => `✅ 已記錄${MEAL_LABEL[meal]}的藥：${list}`,
   medsNone: (meal) => `好的，${MEAL_LABEL[meal]}的藥這次都沒吃。`,
   askMedOther: '請輸入藥名和顆數，例如：胃藥 1',
@@ -100,10 +100,9 @@ export const BTN = {
   fix: '改時段',
   cancel: '取消',
   later: '等一下再記',
-  allTaken: '都照平常吃了',
-  someSkipped: '有沒吃的',
+  sameAsLast: '跟上次一樣',
+  oneByOne: '一顆一顆記',
   noneTaken: '都沒吃',
-  done: '好了',
   otherMed: '其他藥',
   water: '喝水',
   weight: '體重',

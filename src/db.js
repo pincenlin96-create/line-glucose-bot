@@ -135,6 +135,12 @@ export function makeDb(db, clock = Date.now) {
       }
       return ids;
     },
+    /** 某一餐最近一次記的藥（不含今天） */
+    async lastMeds(userId, meal, beforeDate) {
+      const row = await first(`SELECT MAX(date) AS d FROM meds WHERE user_id = ? AND meal = ? AND date < ? AND count > 0`, userId, meal, beforeDate);
+      if (!row?.d) return [];
+      return all(`SELECT name, count FROM meds WHERE user_id = ? AND meal = ? AND date = ? AND count > 0 ORDER BY id`, userId, meal, row.d);
+    },
     addExercise: (userId, date, meal, kind, minutes, note) =>
       insertId(`INSERT INTO exercise (user_id, date, meal, kind, minutes, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
         userId, date, meal, kind, minutes ?? null, note ?? null, clock()),
