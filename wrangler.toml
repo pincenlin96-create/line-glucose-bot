@@ -1,0 +1,31 @@
+name = "line-glucose-bot"
+main = "src/index.js"
+compatibility_date = "2025-11-01"
+
+# 資料庫：第一次部署時 Cloudflare 會自動建立，不需要填 database_id
+[[d1_databases]]
+binding = "DB"
+database_name = "glucose-db"
+
+# 每 30 分鐘檢查一次要不要提醒（時間是 UTC，程式內會換成當地時間）
+[triggers]
+crons = ["*/30 * * * *"]
+
+[vars]
+# 時區（台灣 = 8）
+TZ_OFFSET_HOURS = "8"
+# 爸爸平常吃三餐的時間（24 小時制）
+BREAKFAST_TIME = "08:30"
+LUNCH_TIME = "12:30"
+DINNER_TIME = "19:00"
+# 起床時間（還沒記空腹血糖的話，起床 1 小時後提醒）
+WAKE_TIME = "07:00"
+# 飯後幾分鐘量血糖（飯後血糖沒記的話，再過 30 分鐘提醒）
+POST_MEAL_MINUTES = "60"
+# 每週摘要：星期幾（0=星期日）與時間
+SUMMARY_DOW = "0"
+SUMMARY_TIME = "20:00"
+
+# 以下兩個是密鑰，請在 Cloudflare 後台「設定 → 變數和密鑰」新增，不要寫在這裡：
+# LINE_CHANNEL_SECRET
+# LINE_CHANNEL_ACCESS_TOKEN
